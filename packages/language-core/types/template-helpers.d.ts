@@ -232,8 +232,6 @@ declare global {
 		t: T,
 		instance: K,
 	): T extends new(...args: any) => any ? __VLS_FunctionalComponent<K, Record<string, unknown>>
-		: T extends () => any ? (props: {}, ctx?: any) => ReturnType<T>
-		: T extends (...args: any) => any ? T
 		: __VLS_FunctionalComponent<{}, Record<string, unknown>>;
 	type __VLS_PadArgs<A extends any[]> = A extends [any, ...infer Rest] ? [any, ...__VLS_PadArgs<Rest>] : [];
 	function __VLS_functionalComponentArgsRest<T extends (...args: any) => any>(

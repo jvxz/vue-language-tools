@@ -219,7 +219,7 @@ export function* generateComponent(
 	//   `$props` instead would report every props error a second time. The copy is not mapped to the template.
 	yield `// @ts-ignore${newLine}`;
 	yield `const ${functionalVar} = ${
-		options.vueCompilerOptions.checkUnknownProps ? names.asFunctionalComponent0 : names.asFunctionalComponent1
+		getFunctionalHelpers(options).component
 	}(${componentVar}, new ${componentVar}({${newLine}`;
 	// unmapped copy for inference only
 	yield propsStr;
@@ -331,9 +331,7 @@ export function* generateElement(
 	const [startTagOffset, endTagOffset] = getElementTagOffsets(node, options.template);
 	const failedPropExps: FailedPropExpressions[] = [];
 
-	yield `${
-		options.vueCompilerOptions.checkUnknownProps ? names.asFunctionalElement0 : names.asFunctionalElement1
-	}(${names.intrinsics}`;
+	yield `${getFunctionalHelpers(options).element}(${names.intrinsics}`;
 	yield* generatePropertyAccess(
 		options,
 		ctx,
@@ -397,9 +395,7 @@ export function* generateFragment(
 
 	// special case for <template v-for="..." :key="..." />
 	if (node.props.length) {
-		yield `${
-			options.vueCompilerOptions.checkUnknownProps ? names.asFunctionalElement0 : names.asFunctionalElement1
-		}(${names.intrinsics}.template)(`;
+		yield `${getFunctionalHelpers(options).element}(${names.intrinsics}.template)(`;
 		const boundary = yield* Boundary.start(
 			options.template,
 			startTagOffset,
@@ -455,4 +451,11 @@ function hasVBindAttrs(options: TemplateCodegenOptions, node: CompilerDOM.Elemen
 			&& prop.name === 'bind'
 			&& prop.exp?.loc.source === '$attrs'
 		);
+}
+
+// the `1` helpers allow props beside the declared ones, as attributes fall through
+function getFunctionalHelpers(options: TemplateCodegenOptions) {
+	return options.vueCompilerOptions.checkUnknownProps
+		? { component: names.asFunctionalComponent0, element: names.asFunctionalElement0 }
+		: { component: names.asFunctionalComponent1, element: names.asFunctionalElement1 };
 }
