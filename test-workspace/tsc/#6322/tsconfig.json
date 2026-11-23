@@ -1,4 +1,16 @@
 {
 	"extends": "../../tsconfig.base.json",
-	"include": ["**/*"]
+	"include": ["**/*"],
+	// `v-model` writes back without a check of the event, as in v3 (#6322)
+	"contentMappers": [
+		{
+			"package": "@vue/content-mapper",
+			"extensions": [".vue"],
+			"options": {
+				"languageFeatures": false,
+				"target": 99,
+				"strictVModel": false
+			}
+		}
+	]
 }

@@ -1,0 +1,20 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"include": ["**/*"],
+	// the options of v3 behavior, beside fixes that hold for every option
+	"contentMappers": [
+		{
+			"package": "@vue/content-mapper",
+			"extensions": [".vue"],
+			"options": {
+				"languageFeatures": false,
+				"target": 99,
+				"strictVModel": false,
+				"checkUnknownProps": false,
+				"checkUnknownEvents": false,
+				"checkUnknownComponents": false,
+				"checkUnknownDirectives": false
+			}
+		}
+	]
+}
