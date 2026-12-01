@@ -558,6 +558,66 @@ test.each([
 	).toEqual([]);
 });
 
+// Completion in the template answers from the members of the template scope, which lists the bindings the template
+// refers to, at the two ends of the stand-in for an identifier: inside an identifier there is no position to answer
+// from, and a binding the template does not refer to (`counter`, `item`) is not a member. Listing every binding would
+// mark it used and offer the globals, against the two tests above on the template scope and on unused variables.
+test.fails.each(['cou|nt', 'count|'])('setup binding completion at %s', async expression => {
+	const completions = await requestCompletionListToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`<script setup lang="ts">
+import { ref } from 'vue';
+const count = ref(1);
+const counter = ref(2);
+</script>
+<template>{{ ${expression} }}</template>`,
+	);
+	const names = completions.map(item => item.label);
+	expect(names).toContain('count');
+	expect(names).toContain('counter');
+	expect(names).not.toContain('value');
+});
+
+test('setup binding completion at |count', async () => {
+	const expression = '|count';
+	const completions = await requestCompletionListToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`<script setup lang="ts">
+import { ref } from 'vue';
+const count = ref(1);
+const counter = ref(2);
+</script>
+<template>{{ ${expression} }}</template>`,
+	);
+	const names = completions.map(item => item.label);
+	expect(names).toContain('count');
+	expect(names).toContain('counter');
+	expect(names).not.toContain('value');
+});
+
+test.fails.each([
+	'<span v-for="item in [1]">{{ cou|nt }}</span>',
+	'{{ [1].map(item => cou|nt) }}',
+])('setup binding completion retains local scope in %s', async template => {
+	const completions = await requestCompletionListToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`<script setup lang="ts">
+import { ref } from 'vue';
+const count = ref(1);
+const counter = ref(2);
+</script>
+<template>${template}</template>`,
+	);
+	const names = completions.map(item => item.label);
+	expect(names).toContain('count');
+	expect(names).toContain('counter');
+	expect(names).toContain('item');
+	expect(names).not.toContain('value');
+});
+
 test('$event argument', async () => {
 	await requestCompletionItemToTsServer(
 		'tsconfigProject/fixture.vue',
@@ -786,6 +846,24 @@ test('#2454', async () => {
 	`,
 		'v-loading',
 	);
+});
+
+test('Directives of the directives option', async () => {
+	const content = `
+		<script lang="ts">
+		const myDir = {};
+		export default {
+			directives: { myDir, Focus: {}, 'kebab-dir': {} },
+		};
+		</script>
+
+		<template>
+		<div v-|></div>
+		</template>
+	`;
+	for (const label of ['v-my-dir', 'v-focus', 'v-kebab-dir']) {
+		await requestCompletionItemToVueServer('tsconfigProject/fixture.vue', 'vue', content, label);
+	}
 });
 
 test.skip('#2511', async () => {

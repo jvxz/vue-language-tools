@@ -1,14 +1,4 @@
-import { SpanMapKind } from '@volar/language-core';
 import type { ElementNode } from '@vue/compiler-dom';
-import {
-	codeToString,
-	getDefaultCompilerOptions,
-	type IRScript,
-	type IRScriptSetup,
-	resolveCodeOffsets,
-	scriptFeatures,
-} from '@vue/language-core';
-import { loadTypeScript } from '@vue/language-core/typescript';
 import type * as ts from 'typescript/ast' with { 'resolution-mode': 'import' };
 import { expect, test } from 'vitest';
 import { useServiceScript } from '../lib/codegen';
@@ -22,11 +12,20 @@ import {
 	type VueCodegenSlice,
 	type VueCodegenWriter,
 } from '../lib/codegen/plugin';
+import { scriptFeatures } from '../lib/mappings/features';
+import { resolveCodeOffsets } from '../lib/mappings/resolveCodeOffsets';
+import { getDefaultCompilerOptions } from '../lib/options/compilerOptions';
+import { SpanMapKind } from '../lib/protocol';
+import { codeToString, type IRScript, type IRScriptSetup } from '../lib/types';
+import { loadTypeScript } from '../lib/typescript/loadTypeScript';
 import { createSnapshot, createSource, generate } from './utils';
 
 /** The plugin of `codegen`, loaded as the `codegen` export of an entry `name`. */
 function plugin(codegen: VueCodegenPlugin, name = 'test-plugin'): CodegenPlugin {
-	const { plugins: [loaded] } = loadCodegenPlugins({ plugins: [{ name, config: {}, module: { codegen } }] } as never);
+	const { plugins: [loaded] } = loadCodegenPlugins(
+		{ plugins: [{ name, config: {}, module: { codegen } }] } as never,
+		process.cwd(),
+	);
 	return loaded!;
 }
 
@@ -98,12 +97,12 @@ test('rejects an edit of a plugin that is not valid for its block', () => {
 		(writer, block) => writer.insertBefore(0, { source: block, start: 0, end: 1, data: {} } as never),
 		(writer, block) => writer.cut(nodeAt(block, 'useFoo'), {} as never),
 		(writer, block) => writer.cut(nodeAt(block, 'useFoo'), { data: { features: 0.5 } }),
-		(writer, block) => writer.cut(nodeAt(block, 'useFoo'), { data: { features: 0 } }).render(() => {}),
+		(writer, block) => writer.cut(nodeAt(block, 'useFoo'), { data: { features: 0 } }).render(),
 		writer => writer.cut({ start: 0, end: 1 } as never, { data: { features: 0 } }),
 		(writer, block) => writer.cut(block.ast, { data: { features: 0 } }),
 		(writer, block, { ts }) =>
 			writer.cut(ts.createSourceFile('/a.ts', block.content, 99).statements[0]!, { data: { features: 0 } }),
-		writer => writer.insertBefore(0, { render() {} }),
+		writer => writer.insertBefore(0, { render() {} } as never),
 	];
 	for (const edit of edits) {
 		expect(() => generateWith(content, rewriteSetup(edit))).toThrow(`'test-plugin'`);

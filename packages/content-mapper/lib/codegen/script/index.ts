@@ -1,20 +1,13 @@
-import { SpanMapFeature } from '@volar/language-core';
-import {
-	type CodeSource,
-	type IR,
-	type IRBlock,
-	type IRScript,
-	type IRScriptSetup,
-	navigationFeatures,
-	scriptFeatures,
-	type ScriptRanges,
-	type ScriptSetupRanges,
-	type VueCompilerOptions,
-} from '@vue/language-core';
 import * as path from 'path-browserify';
+import { navigationFeatures, scriptFeatures } from '../../mappings/features';
+import { SpanMapFeature } from '../../protocol';
+import type { ScriptRanges } from '../../script/scriptRanges';
+import type { ScriptSetupRanges } from '../../script/scriptSetupRanges';
+import type { CodeSource, IR, IRBlock, IRScript, IRScriptSetup, VueCompilerOptions } from '../../types';
+import { getDefaultTypesRoot } from '../../typesRoot';
 import { names } from '../names';
 import { isSlice, type PluginSlices, type ScriptRewrites } from '../plugin';
-import { type BlockRewrite, createBlockRewrite, generateBlockAnchor, generateLineEnd } from '../rewrite/blockRewrite';
+import { type BlockRewrite, createBlockRewrite, generateBlockAnchor } from '../rewrite/blockRewrite';
 import { Boundary, mapped, synthesizedIgnore, type TsCode, type TsPiece } from '../tsCode';
 import { asType, endOfLine, isTsLang, newLine } from '../writers';
 import type { ComponentSlots } from './component';
@@ -42,6 +35,8 @@ export interface ScriptCodegenOptions {
 	templateGeneratedTypes: ReadonlySet<string>;
 	/** The code of the template, in its scope. */
 	templateCodes: readonly TsCode[];
+	/** Type queries that link template reads of shadowed bindings back to the setup bindings. */
+	templateBindingReferences: readonly TsCode[];
 	/** The code that ends the scope of the template. */
 	templateScopeEnd: readonly TsCode[];
 	/** The `$` names that the template reads and types at its end, which `useAttrs()` and `useSlots()` take. */
@@ -389,7 +384,7 @@ function* generateScriptWithExportDefault(
 	});
 
 	yield generateBlockAnchor(script);
-	yield* blockRewrite.render(0, exportDefault.end);
+	yield* blockRewrite.render(0, exportDefault.end, true, false);
 	yield endOfLine;
 	if (templateGenerator) {
 		yield* templateGenerator;
@@ -406,18 +401,16 @@ function* generateScriptWithExportDefault(
 	yield endOfLine;
 	if (exportDefault.end < script.content.length) {
 		yield* blockRewrite.render(exportDefault.end, script.content.length);
-		yield* generateLineEnd(script, exportDefault.end, script.content.length);
 	}
 }
 
 function* generateWholeScript(script: IRScript, blockRewrite: BlockRewrite): Generator<TsCode> {
 	yield generateBlockAnchor(script);
 	yield* blockRewrite.render(0, script.content.length);
-	yield* generateLineEnd(script, 0, script.content.length);
 }
 
 function* generateGlobalTypesReference(
-	{ typesRoot, lib, target }: VueCompilerOptions,
+	{ typesRoot = getDefaultTypesRoot(), lib, target }: VueCompilerOptions,
 	fileName: string,
 ): Generator<TsCode> {
 	let typesPath: string;

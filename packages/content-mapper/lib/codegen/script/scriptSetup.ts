@@ -1,12 +1,8 @@
-import { type IRScriptSetup, scriptFeatures, type ScriptSetupRanges, type TextRange } from '@vue/language-core';
+import { scriptFeatures } from '../../mappings/features';
+import type { ScriptSetupRanges } from '../../script/scriptSetupRanges';
+import type { IRScriptSetup, TextRange } from '../../types';
 import { names } from '../names';
-import {
-	type BlockRewrite,
-	type BlockSlice,
-	type BlockWriter,
-	generateBlockAnchor,
-	generateLineEnd,
-} from '../rewrite/blockRewrite';
+import { type BlockRewrite, type BlockWriter, generateBlockAnchor } from '../rewrite/blockRewrite';
 import { Boundary, mapped, type TsCode } from '../tsCode';
 import {
 	asType,
@@ -84,33 +80,35 @@ export function createScriptSetupCopies(
 		addTransforms(options, blockRewrite, scriptSetupRanges);
 		const macros = [...generateMacros(options)];
 		if (macros.length) {
-			blockRewrite.insertAfter(
-				importSectionEnd,
-				generateLineEnd(scriptSetup, 0, importSectionEnd).length ? [newLine, ...macros] : macros,
-			);
+			blockRewrite.insertAfter(importSectionEnd, macros);
 		}
 		return {
 			*generateImports() {
 				yield generateBlockAnchor(scriptSetup);
 				yield* blockRewrite.render(0, length);
-				yield* generateLineEnd(scriptSetup, 0, length);
 			},
 			*generateBody() {},
 		};
 	}
 	addTransforms(options, blockRewrite, scriptSetupRanges);
+	// The body is not at module scope, where every import has to be.
+	const importsAfterSection = scriptSetupRanges.importsAfterSection.map(range =>
+		blockRewrite.cut(range.node, { data: { features: scriptFeatures } })
+	);
 	return {
 		*generateImports() {
 			yield generateBlockAnchor(scriptSetup);
 			if (importSectionEnd > 0) {
 				yield* blockRewrite.render(0, importSectionEnd, false);
-				yield* generateLineEnd(scriptSetup, 0, importSectionEnd);
+			}
+			for (const slice of importsAfterSection) {
+				yield* blockRewrite.renderSlice(slice);
+				yield newLine;
 			}
 		},
 		*generateBody() {
 			if (importSectionEnd < length || !length) {
 				yield* blockRewrite.render(importSectionEnd, length);
-				yield* generateLineEnd(scriptSetup, importSectionEnd, length);
 			}
 		},
 	};
@@ -197,7 +195,9 @@ export function* generateGeneric(
 		propTypes.push(emitProps ? `Omit<${type}, keyof ${emitProps}>` : type);
 	}
 
-	yield `return {} as {${newLine}`;
+	// a type alias, not a type literal in the assertion: with the literal, a setup binding whose type depends on the
+	// component itself makes the component's type circular
+	yield `type ${names.SetupResult} = {${newLine}`;
 	yield `	props: `;
 	yield vueCompilerOptions.target >= 3.4
 		? `import('${vueCompilerOptions.lib}').PublicProps`
@@ -229,6 +229,7 @@ export function* generateGeneric(
 	yield* emitTypes.length ? intersectTypes(emitTypes) : [`{}`];
 	yield endOfLine;
 	yield `}${endOfLine}`;
+	yield `return {} as ${names.SetupResult}${endOfLine}`;
 	yield `})(),${newLine}`; // __VLS_setup = (async () => {
 	yield `) => ({} as import('${vueCompilerOptions.lib}').VNode & { __ctx?: NonNullable<Awaited<typeof ${names.setup}>> }))${endOfLine}`;
 }
@@ -352,8 +353,19 @@ function addTransforms(
 	}
 }
 
+/**
+ * What the transforms that the script generator and the builtin codegen plugins share need of a writer of a script
+ * block, whose cuts are `Slice`: slices of the rewrite for its own writers, and for the writers of a plugin the handles
+ * that each rewrite replays.
+ */
+interface SliceWriter<Slice> {
+	insertBefore(offset: number, code: string | Slice | readonly (string | Slice)[]): void;
+	insertAfter(offset: number, code: string | Slice | readonly (string | Slice)[]): void;
+	cut(node: TextRange['node'], options: { data: { features: number }; placeholder?: string }): Slice;
+}
+
 /** The user's code at `range`, which `placeholder` takes the place of; it maps as script code where it is placed. */
-function cutScriptCode(writer: BlockWriter, range: TextRange, placeholder: string) {
+function cutScriptCode<Slice>(writer: SliceWriter<Slice>, range: TextRange, placeholder: string) {
 	return writer.cut(range.node, { data: { features: scriptFeatures }, placeholder });
 }
 
@@ -362,8 +374,8 @@ function cutScriptCode(writer: BlockWriter, range: TextRange, placeholder: strin
  * `defaultName`, which the statement then reads: a call after the start of its statement is cut and placed before the
  * statement, with the alias, and a call that starts its statement is declared in place.
  */
-export function addDefineWithTypeTransforms(
-	writer: BlockWriter,
+export function addDefineWithTypeTransforms<Slice>(
+	writer: SliceWriter<Slice>,
 	statement: TextRange,
 	callExp: TextRange,
 	typeArg: TextRange | undefined,
@@ -371,7 +383,7 @@ export function addDefineWithTypeTransforms(
 	defaultName: string,
 	typeName: string,
 ) {
-	const alias: (string | BlockSlice)[] = typeArg
+	const alias: (string | Slice)[] = typeArg
 		? [`type ${typeName} = `, cutScriptCode(writer, typeArg, typeName), endOfLine]
 		: [];
 	if (name && identifierRE.test(name)) {

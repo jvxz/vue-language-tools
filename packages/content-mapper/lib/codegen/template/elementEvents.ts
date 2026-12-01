@@ -1,20 +1,14 @@
 import * as CompilerDOM from '@vue/compiler-dom';
-import {
-	type CodeSource,
-	getModelPropName,
-	isCompoundExpression,
-	navigationFeatures,
-	scriptFeatures,
-	semanticFeatures,
-	type TypeScript,
-	type VueCodeMarker,
-} from '@vue/language-core';
-import { getTypeScriptAST } from '@vue/language-core/lib/typescript/typescriptAST';
 import { camelize, capitalize, hyphenate } from '@vue/shared';
 import type * as ts from 'typescript/ast' with { 'resolution-mode': 'import' };
+import { navigationFeatures, scriptFeatures, semanticFeatures } from '../../mappings/features';
+import { getModelPropName } from '../../template/elements';
+import { isCompoundExpression } from '../../template/templateExpressions';
+import type { CodeSource, TypeScript, VueCodeMarker } from '../../types';
+import { getTypeScriptAST } from '../../typescript/typescriptAST';
 import { names } from '../names';
 import { Boundary, synthesizedIgnore, type TsCode } from '../tsCode';
-import { endOfLine, generateTypedVar, getRefBrandArgument, identifierRE, isTsLang, newLine } from '../writers';
+import { endOfLine, generateTypedVar, identifierRE, isTsLang, newLine } from '../writers';
 import { generateCamelized } from '../writers/camelized';
 import type { TemplateCodegenContext } from './context';
 import type { TemplateCodegenOptions } from './index';
@@ -242,14 +236,12 @@ export function* generateEventExpression(
 		if (isCompound) {
 			ctx.enterBlockScope(prop);
 
-			const accessMark = ctx.accessLog.length;
 			const codes = [...interpolation];
 
 			yield* generateEventParameter(options, argsType);
 			// consume $event to avoid TS6133 when the expression doesn't use it
 			yield `void $event${endOfLine}`;
 
-			yield* generateReasserts(options, ctx, accessMark);
 			yield* generateConditionGuards(options, ctx);
 			yield* ctx.exitBlockScope();
 
@@ -280,7 +272,6 @@ export function* generateModelEventExpression(
 	argsType: string,
 ): Generator<TsCode> {
 	if (prop.exp?.type === CompilerDOM.NodeTypes.SIMPLE_EXPRESSION) {
-		const accessMark = ctx.accessLog.length;
 		const codes = [...generateInterpolation(
 			options,
 			ctx,
@@ -290,7 +281,6 @@ export function* generateModelEventExpression(
 			prop.exp.loc.start.offset,
 		)];
 		yield* generateEventParameter(options, argsType);
-		yield* generateReasserts(options, ctx, accessMark);
 		yield* generateConditionGuards(options, ctx);
 		const boundary = yield* Boundary.start(
 			options.template,
@@ -310,42 +300,6 @@ export function* generateModelEventExpression(
 	}
 }
 
-// The guards repeat conditions that are checked where they are written, and fail on a const that a condition
-// already narrows, such as `page === 'a'` of `v-else` inside a closure of a `v-for` item
-function* generateConditionGuards(options: TemplateCodegenOptions, ctx: TemplateCodegenContext): Generator<TsCode> {
-	const ignore = yield* Boundary.start(options.template, 0, 0, synthesizedIgnore);
-	yield* ctx.generateConditionGuards();
-	yield ignore.end();
-}
-
-// Assertion narrowing does not flow into nested closures for imports and
-// `let`/`var` bindings (TS limitation), so re-assert those bindings at closure tops.
-function* generateReasserts(
-	options: TemplateCodegenOptions,
-	ctx: TemplateCodegenContext,
-	accessMark: number,
-): Generator<TsCode> {
-	const reasserts = new Set<string>();
-	const collect = (name: string) => {
-		if (options.reassertBindings.has(name) && !ctx.isDeclared(name)) {
-			reasserts.add(name);
-		}
-	};
-	for (const name of ctx.accessLog.slice(accessMark)) {
-		collect(name);
-	}
-	for (const condition of ctx.conditions) {
-		for (const name of condition.accesses) {
-			collect(name);
-		}
-	}
-	for (const name of reasserts) {
-		yield `${names.withDotValue}(${name}, ${
-			getRefBrandArgument(options.vueCompilerOptions, options.scriptLang)
-		})${endOfLine}`;
-	}
-}
-
 function isSingleExpression(ts: TypeScript, ast: ts.SourceFile) {
 	if (ast.statements.length === 1 && ast.text[ast.endOfFileToken.pos - 1] !== ';') {
 		const statement = ast.statements[0]!;
@@ -354,4 +308,12 @@ function isSingleExpression(ts: TypeScript, ast: ts.SourceFile) {
 		}
 	}
 	return false;
+}
+
+// The guards repeat conditions that are checked where they are written, and fail on a const that a condition
+// already narrows, such as `page === 'a'` of `v-else` inside a closure of a `v-for` item
+function* generateConditionGuards(options: TemplateCodegenOptions, ctx: TemplateCodegenContext): Generator<TsCode> {
+	const ignore = yield* Boundary.start(options.template, 0, 0, synthesizedIgnore);
+	yield* ctx.generateConditionGuards();
+	yield ignore.end();
 }

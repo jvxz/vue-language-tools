@@ -1,11 +1,7 @@
 import * as CompilerDOM from '@vue/compiler-dom';
-import {
-	getElementTagOffsets,
-	navigationFeatures,
-	normalizeAttributeValue,
-	scriptFeatures,
-	semanticFeatures,
-} from '@vue/language-core';
+import { navigationFeatures, scriptFeatures, semanticFeatures } from '../../mappings/features';
+import { normalizeAttributeValue } from '../../template/elements';
+import { getWrittenTagOffsets } from '../../template/elementTag';
 import { names } from '../names';
 import { Boundary, type TsCode } from '../tsCode';
 import { endOfLine, newLine } from '../writers';
@@ -33,7 +29,7 @@ export function* generateSlotOutlet(
 	node: CompilerDOM.SlotOutletNode,
 ): Generator<TsCode> {
 	const { declaredSlots } = options.slots;
-	const [startTagOffset] = getElementTagOffsets(node, options.template);
+	const [startTagOffset] = getWrittenTagOffsets(node, options.template);
 	const startTagEndOffset = startTagOffset + node.tag.length;
 	const propsVar = ctx.getInternalVariable();
 	const nameProp = node.props.find(prop => {

@@ -1,5 +1,5 @@
-import type { IRScript, IRScriptSetup, VueCodeMarker, VueCompilerOptions } from '@vue/language-core';
-import { Boundary, mapped, synthesizedIgnore, type TsCode } from '../tsCode';
+import type { IRScript, IRScriptSetup, VueCodeMarker, VueCompilerOptions } from '../../types';
+import { Boundary, synthesizedIgnore, type TsCode } from '../tsCode';
 
 export const newLine = `\n`;
 export const endOfLine = `;${newLine}`;
@@ -69,11 +69,15 @@ export function typeAliasRef(name: string, lang: string): string {
 	return isTsLang(lang) ? name : `typeof ${name}`;
 }
 
-// The phantom argument that carries the component library's `Ref` brand into
-// `__VLS_unwrap` / `__VLS_withDotValue`; the helper declarations cannot
-// resolve the library import themselves.
+// The component library's `Ref` brand, which `__VLS_WithDotValue` takes as a type
+// argument and `__VLS_unwrap` as a phantom argument; the helper declarations
+// cannot resolve the library import themselves.
+export function getRefBrandType(vueCompilerOptions: VueCompilerOptions): string {
+	return `import('${vueCompilerOptions.lib}').Ref<unknown>`;
+}
+
 export function getRefBrandArgument(vueCompilerOptions: VueCompilerOptions, lang: string): string {
-	return asType(`import('${vueCompilerOptions.lib}').Ref<unknown>`, lang);
+	return asType(getRefBrandType(vueCompilerOptions), lang);
 }
 
 export function* generateSfcBlockSection(
@@ -100,8 +104,9 @@ export function* generateTerminator(block: IRScript | IRScriptSetup, start: numb
 			const diagEnd = diag.start + diag.length;
 			if (diagStart >= textEnd && diagEnd <= end) {
 				// map the synthesized terminator to the end of the section, so that
-				// truncation parse errors resolve back to the original block
-				yield mapped(';', block, end, { features: 0 });
+				// truncation parse errors resolve back to the original block; it stands for no char of the block, so
+				// it maps to the point there, not to a char after it, which the end of the block does not have
+				yield { source: block, start: end, end, data: { features: 0 }, text: ';' };
 				yield newLine;
 				break;
 			}

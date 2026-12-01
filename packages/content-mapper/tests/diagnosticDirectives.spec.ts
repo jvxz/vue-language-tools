@@ -1,4 +1,3 @@
-import type { IR } from '@vue/language-core';
 import * as path from 'node:path';
 import { expect, test } from 'vitest';
 import { mapped, synthesizedIgnore, type TsPiece } from '../lib/codegen/tsCode';
@@ -10,9 +9,11 @@ import {
 } from '../lib/protocol';
 import { getUnmappedRanges } from '../lib/result/transformResult';
 import { buildDiagnosticDirectives } from '../lib/result/tsCodeMappings';
+import type { IR } from '../lib/types';
 import { normalizeCompilerOutput, repositoryRoot, runTsc } from './utils';
 
-const file = {} as IR;
+// long enough for the offsets of the pieces below: a mapped piece is a range of its source
+const file = { content: ' '.repeat(200) } as IR;
 
 test('reports an unused @vue-expect-error by the directive name the user wrote', () => {
 	const result = runTsc([

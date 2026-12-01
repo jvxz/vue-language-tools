@@ -1,14 +1,9 @@
 import * as CompilerDOM from '@vue/compiler-dom';
-import {
-	codeToString,
-	completionFeatures,
-	getComponentIsBinding,
-	getElementTagOffsets,
-	navigationFeatures,
-	scriptFeatures,
-	semanticFeatures,
-} from '@vue/language-core';
 import { camelize, capitalize } from '@vue/shared';
+import { completionFeatures, navigationFeatures, scriptFeatures, semanticFeatures } from '../../mappings/features';
+import { getComponentIsBinding } from '../../template/elements';
+import { getElementTagOffsets, getWrittenTagOffsets } from '../../template/elementTag';
+import { codeToString } from '../../types';
 import { names } from '../names';
 import { generateExportDeclareEqual } from '../script';
 import { Boundary, mapped, synthesizedIgnore, type TsCode, type TsPiece } from '../tsCode';
@@ -44,7 +39,7 @@ export function* generateComponent(
 	node: CompilerDOM.ElementNode,
 ): Generator<TsCode> {
 	let { tag, props } = node;
-	let [startTagOffset, endTagOffset] = getElementTagOffsets(node, options.template);
+	let [startTagOffset, endTagOffset] = getWrittenTagOffsets(node, options.template);
 	let isExpression = false;
 	let isIsShorthand = false;
 
@@ -210,7 +205,7 @@ export function* generateComponent(
 	// overloads of the component and infers its type parameters from the props, including intersections of
 	// construct signatures such as `DefineComponent<...> & (new <T>(props: { items: T[] }, slots) => ...)` of
 	// Vuetify's `genericComponent`. Inferring from the constructor type alone takes the last overload and loses
-	// the type parameters of intersections. The two `@ts-ignore`s cover what the call reports for valid templates:
+	// the type parameters of intersections. The `@ts-ignore`s cover what the call reports for valid templates:
 	// - components that are not constructable (functional components, plain objects, `{}`) or abstract;
 	// - construct signatures of other arities (`new () => ...`, Vuetify's `(props, slots)`);
 	// - excess or weakly matching props, since attributes and events are passed along with the props;
@@ -328,17 +323,26 @@ export function* generateElement(
 	ctx: TemplateCodegenContext,
 	node: CompilerDOM.ElementNode,
 ): Generator<TsCode> {
-	const [startTagOffset, endTagOffset] = getElementTagOffsets(node, options.template);
+	const [tagOffset, endTagOffset] = getElementTagOffsets(node, options.template);
+	// the source does not write the tag, as the `div` that Pug adds to `.foo`: its code maps nowhere, and what is
+	// reported at the tag maps to the point where the element starts
+	const startTagOffset = tagOffset ?? node.loc.start.offset;
+	const startTagEndOffset = tagOffset === undefined ? startTagOffset : startTagOffset + node.tag.length;
 	const failedPropExps: FailedPropExpressions[] = [];
 
 	yield `${getFunctionalHelpers(options).element}(${names.intrinsics}`;
-	yield* generatePropertyAccess(
-		options,
-		ctx,
-		node.tag,
-		startTagOffset,
-		{ features: semanticFeatures | navigationFeatures },
-	);
+	if (tagOffset === undefined) {
+		yield identifierRE.test(node.tag) ? `.${node.tag}` : `[${JSON.stringify(node.tag)}]`;
+	}
+	else {
+		yield* generatePropertyAccess(
+			options,
+			ctx,
+			node.tag,
+			tagOffset,
+			{ features: semanticFeatures | navigationFeatures },
+		);
+	}
 	if (endTagOffset !== undefined) {
 		yield `, `;
 		yield names.intrinsics;
@@ -354,7 +358,7 @@ export function* generateElement(
 	const boundary = yield* Boundary.start(
 		options.template,
 		startTagOffset,
-		startTagOffset + node.tag.length,
+		startTagEndOffset,
 		{ features: 0 },
 	);
 	yield `{${newLine}`;
@@ -390,7 +394,7 @@ export function* generateFragment(
 	ctx: TemplateCodegenContext,
 	node: CompilerDOM.ElementNode,
 ): Generator<TsCode> {
-	const [startTagOffset] = getElementTagOffsets(node, options.template);
+	const [startTagOffset] = getWrittenTagOffsets(node, options.template);
 	const failedPropExps: FailedPropExpressions[] = [];
 
 	// special case for <template v-for="..." :key="..." />

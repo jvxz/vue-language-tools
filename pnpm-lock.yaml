@@ -100,46 +100,6 @@ importers:
 
   packages/content-mapper:
     dependencies:
-      '@volar/language-core':
-        specifier: workspace:*
-        version: link:../../volar.js/packages/language-core
-      '@vue/compiler-dom':
-        specifier: ^3.5.0
-        version: 3.5.40
-      '@vue/language-core':
-        specifier: workspace:*
-        version: link:../language-core
-      '@vue/shared':
-        specifier: ^3.5.0
-        version: 3.5.40
-      alien-signals:
-        specifier: ^3.2.1
-        version: 3.2.1
-      muggle-string:
-        specifier: '>=1.0.0 <1.0.5'
-        version: 1.0.0
-      path-browserify:
-        specifier: ^1.0.1
-        version: 1.0.1
-    devDependencies:
-      '@types/node':
-        specifier: ^26.0.1
-        version: 26.1.1
-      '@types/path-browserify':
-        specifier: ^1.0.3
-        version: 1.0.3
-      '@vue/compiler-sfc':
-        specifier: ^3.5.0
-        version: 3.5.40
-      typescript:
-        specifier: npm:typescript@7.1.0-beta
-        version: 7.1.0-beta
-
-  packages/language-core:
-    dependencies:
-      '@volar/language-core':
-        specifier: workspace:*
-        version: link:../../volar.js/packages/language-core
       '@vue/compiler-dom':
         specifier: ^3.5.0
         version: 3.5.40
@@ -150,8 +110,8 @@ importers:
         specifier: ^3.2.1
         version: 3.2.1
       muggle-string:
-        specifier: '>=1.0.0 <1.0.5'
-        version: 1.0.0
+        specifier: ^1.0.6
+        version: 1.0.6
       path-browserify:
         specifier: ^1.0.1
         version: 1.0.1
@@ -168,6 +128,9 @@ importers:
       '@types/picomatch':
         specifier: ^4.0.3
         version: 4.0.3
+      '@vue/compiler-sfc':
+        specifier: ^3.5.0
+        version: 3.5.40
       typescript:
         specifier: npm:typescript@7.1.0-beta
         version: 7.1.0-beta
@@ -184,18 +147,18 @@ importers:
       '@vue/compiler-dom':
         specifier: ^3.5.0
         version: 3.5.40
-      '@vue/language-core':
+      '@vue/content-mapper':
         specifier: workspace:*
-        version: link:../language-core
+        version: link:../content-mapper
 
   packages/language-server:
     dependencies:
       '@volar/language-server':
         specifier: workspace:*
         version: link:../../volar.js/packages/language-server
-      '@vue/language-core':
+      '@vue/content-mapper':
         specifier: workspace:*
-        version: link:../language-core
+        version: link:../content-mapper
       '@vue/language-service':
         specifier: workspace:*
         version: link:../language-service
@@ -212,9 +175,6 @@ importers:
       '@volar/test-utils':
         specifier: workspace:*
         version: link:../../volar.js/packages/test-utils
-      '@vue/content-mapper':
-        specifier: workspace:*
-        version: link:../content-mapper
       typescript:
         specifier: npm:typescript@7.1.0-beta
         version: 7.1.0-beta
@@ -227,15 +187,18 @@ importers:
       '@vue/compiler-dom':
         specifier: ^3.5.0
         version: 3.5.40
-      '@vue/language-core':
+      '@vue/content-mapper':
         specifier: workspace:*
-        version: link:../language-core
+        version: link:../content-mapper
       '@vue/shared':
         specifier: ^3.5.0
         version: 3.5.40
       alien-signals:
         specifier: ^3.2.1
         version: 3.2.1
+      muggle-string:
+        specifier: ^1.0.6
+        version: 1.0.6
       path-browserify:
         specifier: ^1.0.1
         version: 1.0.1
@@ -2044,9 +2007,9 @@ packages:
     resolution: {integrity: sha512-YA7LTVUWYr0M9W9J/SFC1iLo/XDPKR2uX2MWMxq39cWdtuTaTrkG7QpWNE6vP4dPQ/UKy5pXE7L1uBfJGysVaw==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  muggle-string@1.0.0:
-    resolution: {integrity: sha512-TIHQgdyxVPc6+vjbhx7dC6J7vKD6jvmSKEqkfRqoDmFB0wiq8N154HiZf1nz0ul19caDgJ3ndg8uKjSVNDq+Qg==}
-    engines: {node: ^20.19.0 || >=22.12.0}
+  muggle-string@1.0.6:
+    resolution: {integrity: sha512-kB/+YLCZXJP3ippQ1c3NG376og/Qz+pfojyYHKFQYf+2b43HJwGDy9tEY3HQfeAcrwqiuYg/Oe1ICQeNSviDTw==}
+    engines: {node: '>=12'}
 
   mute-stream@3.0.0:
     resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
@@ -3976,11 +3939,11 @@ snapshots:
 
   muggle-pug@0.1.0:
     dependencies:
-      muggle-string: 1.0.0
+      muggle-string: 1.0.6
       pug-lexer: 5.0.1
       pug-parser: 6.0.0
 
-  muggle-string@1.0.0: {}
+  muggle-string@1.0.6: {}
 
   mute-stream@3.0.0: {}
 

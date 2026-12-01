@@ -1,5 +1,5 @@
 import type { LanguageServicePlugin, TextDocument } from '@volar/language-service';
-import { hyphenateAttr, type ts, type TypeScript } from '@vue/language-core';
+import { hyphenateAttr, type ts, type TypeScript } from '@vue/content-mapper';
 import { resolveEmbeddedCode } from '../virtualCodeQueries';
 
 export function create(
@@ -35,11 +35,7 @@ export function create(
 					const block = [ir.script, ir.scriptSetup].find(block =>
 						block && offset >= block.offset && offset <= block.offset + block.content.length
 					);
-					if (!block) {
-						return;
-					}
-
-					if (shouldSkip(info.root.ts, block.ast, offset - block.offset, false)) {
+					if (block && shouldSkip(info.root.ts, block.ast, offset - block.offset, false)) {
 						return;
 					}
 

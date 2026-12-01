@@ -1,19 +1,19 @@
 import type { ElementNode } from '@vue/compiler-dom';
-import {
-	forEachElementNode,
-	type IR,
-	type IRBlock,
-	type IRScript,
-	type IRScriptSetup,
-	type ScriptAnalysis,
-	type TypeScript,
-	type VueCompilerOptions,
-	type VuePluginContext,
-	type VuePluginError,
-} from '@vue/language-core';
-import { getStartEnd } from '@vue/language-core/lib/typescript/nodes';
-import type { Piece, RewriteCode, RewriteCutOptions, RewriteSlice } from 'muggle-string';
+import type { Piece, RewriteCode } from 'muggle-string';
 import type * as ts from 'typescript/ast' with { 'resolution-mode': 'import' };
+import type { ScriptAnalysis } from '../ir/scriptAnalysis';
+import { forEachElementNode } from '../template/forEachTemplateNode';
+import type {
+	IR,
+	IRBlock,
+	IRScript,
+	IRScriptSetup,
+	TypeScript,
+	VueCompilerOptions,
+	VuePluginContext,
+	VuePluginError,
+} from '../types';
+import { getStartEnd } from '../typescript/nodes';
 import type { BlockRewrite, BlockSlice, BlockWriter, ScriptBlock } from './rewrite/blockRewrite';
 import type { ComponentExports } from './script';
 import type { TsCode, TsCodeData } from './tsCode';
@@ -24,7 +24,16 @@ import { identifierRE } from './writers';
  * context of its entry, and gives the plugin of the file. It must be a pure function of `file` and `ctx`: no file
  * system, no environment, no cache shared across projects. An exception of it or of what it gives propagates.
  */
-export type VueCodegenPlugin = (file: VueCodegenFile, ctx: VuePluginContext) => VueCodegenFilePlugin;
+export type VueCodegenPlugin = (file: VueCodegenFile, ctx: VueCodegenContext) => VueCodegenFilePlugin;
+
+export interface VueCodegenContext extends VuePluginContext {
+	/**
+	 * The directory that the options of the entry resolve from, as its `plugins` do: the directory of the tsconfig of
+	 * the project, or the working directory of the mapper for a project without one. A relative path in `config`
+	 * resolves from it.
+	 */
+	projectDirectory: string;
+}
 
 export interface VueCodegenFile {
 	/** The TS 7.1 AST API that parsed the IR's script ASTs. */
@@ -220,11 +229,21 @@ export interface VueCodegenData {
 	features: number;
 }
 
-/** A node that a writer cut from its block, with the edits in it; it renders wherever it is inserted or placed. */
-export type VueCodegenSlice = RewriteSlice<IRBlock, { data: VueCodegenData }>;
+/**
+ * A node that a writer cut from its block, with the edits in it; it renders wherever it is inserted or placed. It is a
+ * handle of the plugin, not a slice of a rewrite: each rewrite of the script blocks replays the cut as a slice of its
+ * own.
+ */
+export type VueCodegenSlice = PluginSlice;
 
 /** Code that a writer inserts: pieces, slices, and arrays of them. */
-export type VueCodegenCode = RewriteCode<IRBlock, { data: VueCodegenData }>;
+export type VueCodegenCode = VueCodegenPiece | VueCodegenSlice | readonly VueCodegenCode[];
+
+/** The data of the chars of a cut, and the code that takes its place where it is cut from. */
+export interface VueCodegenCutOptions {
+	data: VueCodegenData;
+	placeholder?: VueCodegenCode;
+}
 
 /** The writers of the script blocks of the file, for one plugin. */
 export interface VueCodegenWriters {
@@ -250,7 +269,7 @@ export interface VueCodegenWriter {
 	 * wherever the slice is placed, and `placeholder` takes its place; a slice that the generated code places
 	 * nowhere throws, as `replace` removes code.
 	 */
-	cut(node: ts.Node, options: RewriteCutOptions<IRBlock, { data: VueCodegenData }>): VueCodegenSlice;
+	cut(node: ts.Node, options: VueCodegenCutOptions): VueCodegenSlice;
 }
 
 /**
@@ -269,6 +288,7 @@ export interface CodegenPlugin {
  */
 export function loadCodegenPlugins(
 	vueCompilerOptions: VueCompilerOptions,
+	projectDirectory: string,
 ): { plugins: CodegenPlugin[]; errors: VuePluginError[] } {
 	const plugins: CodegenPlugin[] = [];
 	const errors: VuePluginError[] = [];
@@ -283,7 +303,7 @@ export function loadCodegenPlugins(
 			errors.push({ plugin: name, message: 'The `codegen` export must be a function.' });
 			continue;
 		}
-		const ctx: VuePluginContext = { config, vueCompilerOptions };
+		const ctx: VueCodegenContext = { config, vueCompilerOptions, projectDirectory };
 		plugins.push({
 			name,
 			create: (file, names) => checkFilePlugin(name, file.ir, names, (codegen as VueCodegenPlugin)(file, ctx)),
@@ -302,7 +322,7 @@ export interface ScriptRewrites {
  * A slice that a writer of a plugin cut: a handle that renders nothing, as each rewrite of the script blocks replays it
  * as a slice of its own.
  */
-export class PluginSlice implements VueCodegenSlice {
+export class PluginSlice {
 	constructor(
 		readonly plugin: string,
 		/** The data of the chars of the cut. */
@@ -649,8 +669,7 @@ function createWriter(
 		},
 		cut(node, options) {
 			checkNode(node);
-			const features = (options as Partial<RewriteCutOptions<IRBlock, { data: VueCodegenData }>> | undefined)?.data
-				?.features;
+			const features = (options as Partial<VueCodegenCutOptions> | undefined)?.data?.features;
 			if (!Number.isInteger(features)) {
 				throw new TypeError(`The codegen plugin '${plugin}' cut with features that are not an integer.`);
 			}

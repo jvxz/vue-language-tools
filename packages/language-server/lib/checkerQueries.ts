@@ -1,12 +1,12 @@
 import {
 	forEachElementNode,
 	getAssetName,
-	getElementTagOffsets,
 	getSelfComponentName,
 	getStartEnd,
 	type IRTemplate,
 	type TextRange,
-} from '@vue/language-core';
+} from '@vue/content-mapper';
+import { getElementTagOffsets } from '@vue/content-mapper/lib/template/elementTag';
 import type { VueVirtualCode } from '@vue/language-service';
 import type { AutoImportExport, ComponentPropInfo, ExtractPropsInfo } from '@vue/language-service/lib/requests';
 import { camelize } from '@vue/shared';
@@ -375,9 +375,15 @@ export function getElementAt(template: IRTemplate | undefined, position: number)
 		&& [...forEachElementNode(template.ast)].filter(child => position >= child.loc.start.offset).pop();
 }
 
-/** The offset in a Vue file's source text of the tag name of `element`, or its last segment for `<Foo.Bar>`. */
+/**
+ * The offset in a Vue file's source text of the tag name of `element`, or its last segment for `<Foo.Bar>`; none when
+ * the source does not write the tag, as the `div` that Pug adds to `.foo`.
+ */
 export function getTagNameOffset(template: IRTemplate, element: ElementNode) {
-	return template.offset + getElementTagOffsets(element, template)[0] + element.tag.lastIndexOf('.') + 1;
+	const [startTagOffset] = getElementTagOffsets(element, template);
+	return startTagOffset === undefined
+		? undefined
+		: template.offset + startTagOffset + element.tag.lastIndexOf('.') + 1;
 }
 
 /**
@@ -422,13 +428,14 @@ export async function collectExtractProps(
 	return [...result.values()];
 }
 
-/** Whether the identifier at `offset`, a position of the text TypeScript checks, is a `Ref`. */
+/** Whether the value that the identifier at `offset`, a position of the text TypeScript checks, reads is a `Ref`. */
 export async function isRefAtOffset(ts: TypeScript, checker: Checker, sourceFile: SourceFile, offset: number) {
 	const identifier = findIdentifier(ts, sourceFile, offset);
 	if (!identifier) {
 		return false;
 	}
-	for (const prop of await (await checker.getTypeAtLocation(identifier)).getProperties()) {
+	const type = await getTypeOfRead(ts, checker, sourceFile, identifier);
+	for (const prop of await type?.getProperties() ?? []) {
 		for (const declaration of prop.declarations) {
 			const node = await declaration.resolve();
 			if (
@@ -694,6 +701,30 @@ async function getSymbolOfTypeNode(ts: TypeScript, checker: Checker, node: TypeN
 		const objectType = await checker.getTypeFromTypeNode(node.objectType);
 		return await objectType.getProperty(node.indexType.literal.text);
 	}
+}
+
+/**
+ * The type of the value that `identifier` reads. Completion maps an identifier of the template to the edges of a member
+ * access of the scope that the template reads it from, around a stand-in name; the value read is the member of that
+ * scope named by the source, a setup binding unwrapped, not the binding.
+ */
+async function getTypeOfRead(ts: TypeScript, checker: Checker, sourceFile: SourceFile, identifier: Node) {
+	const { parent } = identifier;
+	if (
+		sourceFile.spanMap && ts.isIdentifier(identifier) && ts.isPropertyAccessExpression(parent)
+		&& parent.name === identifier
+	) {
+		const [start, end] = [identifier.getStart(sourceFile), identifier.end].map(position =>
+			sourceFile.spanMap!.virtualToOriginalPositionForFeature(position, ts.SpanMapFeature.Completion).position
+		);
+		const name = sourceFile.originalText.slice(start, end);
+		if (name !== identifier.text) {
+			const member = (await (await checker.getTypeAtLocation(parent.expression)).getProperties())
+				.find(member => member.name === name);
+			return member && await checker.getTypeOfSymbol(member);
+		}
+	}
+	return await checker.getTypeAtLocation(identifier);
 }
 
 function findIdentifier(ts: TypeScript, sourceFile: SourceFile, offset: number) {

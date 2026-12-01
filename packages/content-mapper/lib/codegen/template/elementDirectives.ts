@@ -1,6 +1,6 @@
 import * as CompilerDOM from '@vue/compiler-dom';
-import { completionFeatures, navigationFeatures, scriptFeatures, semanticFeatures } from '@vue/language-core';
 import { camelize, isBuiltInDirective } from '@vue/shared';
+import { completionFeatures, navigationFeatures, scriptFeatures, semanticFeatures } from '../../mappings/features';
 import { names } from '../names';
 import { Boundary, mapped, synthesizedIgnore, type TsCode } from '../tsCode';
 import { asType, endOfLine, identifierRE, newLine } from '../writers';
@@ -127,9 +127,6 @@ function* generateDirectiveName(
 	yield* nameCodes;
 	if (ignore) {
 		yield ignore.end();
-	}
-	if (!builtIn) {
-		ctx.accessLog.push(name);
 	}
 	yield boundary.end();
 }

@@ -1,4 +1,4 @@
-import { getDefaultCompilerOptions } from '@vue/language-core';
+import { getDefaultCompilerOptions } from '../options/compilerOptions';
 import type { OptionDiagnostic } from '../protocol';
 
 /**
@@ -102,6 +102,9 @@ function validateValue(
 			return [invalid(path, `Option 'target' requires a number or 'auto'.`)];
 		}
 		return [];
+	}
+	if (key === 'typesRoot') {
+		return typeof value === 'string' ? [] : [invalid(path, `Option 'typesRoot' requires a string.`)];
 	}
 	if (key === 'resolveStyleClassNames') {
 		if (typeof value !== 'boolean' && value !== 'scoped') {

@@ -1,17 +1,11 @@
-import { SpanMapKind } from '@volar/language-core';
 import * as CompilerDOM from '@vue/compiler-dom';
-import {
-	forEachPropStyleScopedClassReference,
-	getModelPropName,
-	hyphenateAttr,
-	type IRTemplate,
-	navigationFeatures,
-	normalizeAttributeValue,
-	scriptFeatures,
-	semanticFeatures,
-	type VueCodeMarker,
-} from '@vue/language-core';
 import { camelize } from '@vue/shared';
+import { navigationFeatures, scriptFeatures, semanticFeatures } from '../../mappings/features';
+import { hyphenateAttr } from '../../names';
+import { SpanMapKind } from '../../protocol';
+import { forEachPropStyleScopedClassReference } from '../../style/scopedClassReferences';
+import { getModelPropName, normalizeAttributeValue } from '../../template/elements';
+import type { IRTemplate, VueCodeMarker } from '../../types';
 import { names } from '../names';
 import { Boundary, mapped, type TsCode } from '../tsCode';
 import { asType, identifierRE, newLine } from '../writers';
@@ -125,7 +119,7 @@ export function* generateElementProps(
 				propName = propName.slice(1);
 			}
 
-			const shouldSpread = propName === 'style' || propName === 'class';
+			const shouldSpread = shouldSpreadProp(propName);
 			const shouldCamelize = getShouldCamelize(options, node, prop, propName);
 			const features = getPropsCodeFeatures();
 
@@ -184,8 +178,11 @@ export function* generateElementProps(
 						? `[${names.tryAsConstant}(\`\${${prop.arg.content}}Modifiers\`)]`
 						: camelize(propName) + `Modifiers`
 					: `modelModifiers`;
+				// the vnode props carry the modifiers whether or not the component declares them: a spread property takes
+				// no excess property check, while the modifiers of a declared one are still checked against its type
+				yield `...{ `;
 				yield* generateModifiers(options, ctx, prop, propertyName);
-				yield newLine;
+				yield `},${newLine}`;
 			}
 		}
 		else if (prop.type === CompilerDOM.NodeTypes.ATTRIBUTE) {
@@ -193,7 +190,7 @@ export function* generateElementProps(
 				continue;
 			}
 
-			const shouldSpread = prop.name === 'style' || prop.name === 'class';
+			const shouldSpread = shouldSpreadProp(prop.name);
 			const shouldCamelize = getShouldCamelize(options, node, prop, prop.name);
 			const features = getPropsCodeFeatures();
 
@@ -265,6 +262,12 @@ export function* generateElementProps(
 				yield `,${newLine}`;
 			}
 		}
+	}
+
+	function shouldSpreadProp(name: string) {
+		// Spreading fallthrough attributes still checks their values against declared props.
+		return name === 'style' || name === 'class'
+			|| (isComponent && options.vueCompilerOptions.isHtmlAttribute(name));
 	}
 }
 

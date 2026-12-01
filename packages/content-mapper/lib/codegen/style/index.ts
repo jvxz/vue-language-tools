@@ -1,20 +1,11 @@
 import * as CompilerDOM from '@vue/compiler-dom';
-import {
-	completionFeatures,
-	forEachElementNode,
-	getScriptLang,
-	type IR,
-	type IRScriptSetup,
-	type IRStyle,
-	navigationFeatures,
-	scriptFeatures,
-	type ScriptSetupRanges,
-	type TemplateScope,
-	type TextRange,
-	type TypeScript,
-	type VueCompilerOptions,
-} from '@vue/language-core';
 import { computed } from 'alien-signals';
+import { getScriptLang } from '../../ir/scriptAnalysis';
+import { completionFeatures, navigationFeatures, scriptFeatures } from '../../mappings/features';
+import type { ScriptSetupRanges } from '../../script/scriptSetupRanges';
+import { forEachElementNode } from '../../template/forEachTemplateNode';
+import type { TemplateScope } from '../../template/templateScope';
+import type { IR, IRScriptSetup, IRStyle, TextRange, TypeScript, VueCompilerOptions } from '../../types';
 import type { VueCodegenFile, VueCodegenFilePlugin, VueCodegenPiece, VueCodegenWriter } from '../plugin';
 import { createTemplateCodegenContext, type TemplateCodegenContext } from '../template/context';
 import { generateInterpolation } from '../template/interpolation';
@@ -90,6 +81,8 @@ export function createStylePlugin({ ts, ir, analysis, name }: VueCodegenFile): V
 			return code ? [{ name: StyleModules, code }] : [];
 		},
 		templateBody: () => getGeneratedStyle()?.codes ?? [],
+		// links its reads of the bindings that the template function shadows, from outside of it
+		setupBody: () => getGeneratedStyle()?.bindingReferences ?? [],
 		templateContext: () => hasStyleModules() ? [[typeAliasRef(StyleModules, getScriptLang(ir))]] : [],
 		declarations: () => [...generateStyleModuleImports(ir, moduleImports)],
 		elementEnd: getElementEnd,

@@ -1,5 +1,6 @@
 import type * as CompilerDOM from '@vue/compiler-dom';
-import type { IRTemplate, TemplateScope, TypeScript, VueCompilerOptions } from '@vue/language-core';
+import type { TemplateScope } from '../../template/templateScope';
+import type { IRTemplate, TypeScript, VueCompilerOptions } from '../../types';
 import type { TsCode } from '../tsCode';
 import { createTemplateCodegenContext, type TemplateCodegenContext } from './context';
 import type { ElementSlots } from './element';
@@ -32,8 +33,6 @@ export interface TemplateCodegenOptions {
 	// Bindings narrowed at least once anywhere in the template/styles; every
 	// access of these is emitted with `.value`.
 	dotValueBindings: Set<string>;
-	// The subset of `dotValueBindings` re-asserted at closure tops (imports, `let`/`var`).
-	reassertBindings: Set<string>;
 	inheritAttrs: boolean;
 	componentName: string;
 	// whether `componentName` is the `name` option, which Vue resolves before the registered components; a name from
@@ -62,7 +61,13 @@ function generate(options: TemplateCodegenOptions) {
 		slotVars: ctx.slotVars,
 		inheritedAttrVars: ctx.inheritedAttrVars,
 	};
-	return { codes, scopeEnd, generatedTypes: ctx.generatedTypes as ReadonlySet<string>, vars };
+	return {
+		codes,
+		scopeEnd,
+		bindingReferences: ctx.bindingReferences,
+		generatedTypes: ctx.generatedTypes as ReadonlySet<string>,
+		vars,
+	};
 }
 
 function* generateWorker(

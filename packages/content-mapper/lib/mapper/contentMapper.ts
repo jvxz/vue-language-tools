@@ -1,12 +1,11 @@
-import type { IScriptSnapshot } from '@volar/language-core';
-import * as vue from '@vue/language-core';
-import { readFileIfExists } from '@vue/language-core/lib/options/readFileIfExists';
-import { loadTypeScript, resolveTypeScriptPackageJson } from '@vue/language-core/typescript';
 import { computed } from 'alien-signals';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { useServiceScript } from '../codegen';
 import { type CodegenPlugin, loadCodegenPlugins } from '../codegen/plugin';
+import { createIRPipeline } from '../ir/irPipeline';
+import { createVueSource, type VueSource } from '../ir/vueSource';
+import { readFileIfExists } from '../options/readFileIfExists';
 import type {
 	OpenProjectParams,
 	OpenProjectResult,
@@ -15,24 +14,28 @@ import type {
 	TransformResult,
 } from '../protocol';
 import { toTransformResult } from '../result/transformResult';
+import type { IRPipeline, SourceSnapshot, TypeScript, VueCompilerOptions, VuePluginError } from '../types';
+import { loadTypeScript, resolveTypeScriptPackageJson } from '../typescript/loadTypeScript';
 import { getProjectDirectory, resolveMapperOptions } from './mapperOptions';
 import { OptionDiagnosticCode } from './optionDiagnostics';
 
 interface ProjectConfiguration {
-	ts: vue.TypeScript;
-	pipeline: vue.IRPipeline;
+	ts: TypeScript;
+	pipeline: IRPipeline;
 	languageFeatures: boolean;
-	vueOptions: vue.VueCompilerOptions;
+	vueOptions: VueCompilerOptions;
 	pluginFiles: string[];
+	/** The directory that the options resolve from, which the codegen plugins get. */
+	projectDirectory: string;
 	/** The `codegen` exports of the entries of `plugins`, in order. */
 	codegenPlugins: CodegenPlugin[];
 	/** Why entries of `plugins`, or the `format`, have no effect. */
-	pluginErrors: vue.VuePluginError[];
+	pluginErrors: VuePluginError[];
 	files: Map<string, FileState>;
 }
 
 interface FileState {
-	source: vue.VueSource;
+	source: VueSource;
 	getResult: () => TransformResult;
 }
 
@@ -98,7 +101,7 @@ export function createContentMapper(frontend: ContentMapperFrontend): ContentMap
 		}
 
 		const configuration = getConfiguration(state);
-		const snapshot: IScriptSnapshot = {
+		const snapshot: SourceSnapshot = {
 			getText: (start, end) => params.content.slice(start, end),
 			getLength: () => params.content.length,
 			getChangeRange: () => undefined,
@@ -108,7 +111,7 @@ export function createContentMapper(frontend: ContentMapperFrontend): ContentMap
 			file.source.update(snapshot);
 		}
 		else {
-			const source = vue.createVueSource(
+			const source = createVueSource(
 				configuration.ts,
 				configuration.vueOptions,
 				configuration.pipeline,
@@ -160,15 +163,17 @@ export function createContentMapper(frontend: ContentMapperFrontend): ContentMap
 			configFileName || undefined,
 			state.params.options,
 		);
-		const ts = loadTypeScript(resolveTypeScriptPackageJson(getProjectDirectory(configFileName || undefined)));
-		const pipeline = vue.createIRPipeline(ts, vueOptions);
-		const codegen = loadCodegenPlugins(vueOptions);
+		const projectDirectory = getProjectDirectory(configFileName || undefined);
+		const ts = loadTypeScript(resolveTypeScriptPackageJson(projectDirectory));
+		const pipeline = createIRPipeline(ts, vueOptions);
+		const codegen = loadCodegenPlugins(vueOptions, projectDirectory);
 		const configuration: ProjectConfiguration = {
 			ts,
 			pipeline,
 			languageFeatures,
 			vueOptions,
 			pluginFiles,
+			projectDirectory,
 			codegenPlugins: codegen.plugins,
 			pluginErrors: [...pluginErrors, ...pipeline.errors, ...codegen.errors],
 			files: new Map(),
@@ -203,6 +208,8 @@ function createIdentity(params: OpenProjectParams, configuration: ProjectConfigu
 			params.options ?? null,
 			configuration.languageFeatures,
 			vueOptions,
+			// what a codegen plugin generates can depend on the directory, which it gets
+			configuration.codegenPlugins.length ? configuration.projectDirectory : null,
 			configuration.pluginFiles.map(fileName => {
 				const content = readFileIfExists(fileName) ?? null;
 				// A package is identified by its version, not by the rest of its manifest
@@ -220,7 +227,7 @@ function createIdentity(params: OpenProjectParams, configuration: ProjectConfigu
 }
 
 /** The diagnostic of `error` at its entry of the `plugins` option, or at the `format` option. */
-function toPluginDiagnostic(options: OpenProjectParams['options'], error: vue.VuePluginError): OptionDiagnostic {
+function toPluginDiagnostic(options: OpenProjectParams['options'], error: VuePluginError): OptionDiagnostic {
 	if (error.plugin === undefined) {
 		return { path: ['format'], messageText: error.message, code: OptionDiagnosticCode.InvalidOptionType };
 	}
