@@ -78,7 +78,11 @@ export function createBlockRewrite(block: ScriptBlock): BlockRewrite {
 		...createWriter(rewrite),
 		writer: rank => createWriter(rewrite.writer(rank)),
 		render: (start, end, terminate = true, lineEnd = true) => [
-			...collect(block, terminate, sink => rewrite.render(start, end, sink, { data: { features: scriptSourceFeatures } })),
+			...collect(
+				block,
+				terminate,
+				sink => rewrite.render(start, end, sink, { data: { features: scriptSourceFeatures } }),
+			),
 			...lineEnd ? generateLineEnd(block, start, end) : [],
 		],
 		renderSlice: (slice, terminate = true) => collect(block, terminate, sink => slice.render(sink)),
