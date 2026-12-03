@@ -24,10 +24,18 @@ export const scriptFeatures = completionFeatures
 	| SpanMapFeature.SemanticTokens
 	| navigationFeatures;
 
-/** Every protocol feature; the other bits of a mapping are Vue's own. */
-export const allFeatures = scriptFeatures
-	| SpanMapFeature.Formatting
-	| SpanMapFeature.FoldingRanges
+export const structureFeatures = SpanMapFeature.FoldingRanges
 	| SpanMapFeature.SelectionRanges
 	| SpanMapFeature.DocumentSymbols
 	| SpanMapFeature.CodeLens;
+
+/**
+ * The features of the user's own script code where it is copied into the generated code. TS 7.1 answers its structure
+ * (folding, selection ranges, symbols) through the mapper, as Vue's syntactic service does not answer it yet.
+ */
+export const scriptSourceFeatures = scriptFeatures | structureFeatures;
+
+/** Every protocol feature; the other bits of a mapping are Vue's own. */
+export const allFeatures = scriptFeatures
+	| SpanMapFeature.Formatting
+	| structureFeatures;
