@@ -156,7 +156,7 @@ test('the code generation fails for an expression that the template scope does n
 
 test('the code generation reads the locals and the members of a template expression from the template scope', () => {
 	const original = getText(createSourceRoot('references'));
-	expect(original).toContain(`__VLS_unwrap(value, {} as import('vue').Ref<unknown>) + item`);
+	expect(original).toContain(` __VLS_unwrap(value, {} as import('vue').Ref<unknown>)  + item`);
 
 	const root = createSourceRoot('changedReferences');
 	const start = source.indexOf('value + item') - root.ir.template!.offset;

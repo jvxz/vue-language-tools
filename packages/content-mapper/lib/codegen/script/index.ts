@@ -48,6 +48,8 @@ export interface ScriptCodegenOptions {
 	localDirectives: Set<string>;
 	/** The keys searched for each template directive that the `directives` option resolves only by its type. */
 	unlistedOptionDirectives: Map<string, string[]>;
+	/** Whether the default export may register components and directives that the syntax tree of `<script>` does not show. */
+	unlistedOptions: boolean;
 	dotValueBindings: Set<string>;
 	/** Setup bindings that template and style expressions reference. */
 	scopeBindings: Set<string>;
@@ -414,7 +416,8 @@ function* generateGlobalTypesReference(
 	fileName: string,
 ): Generator<TsCode> {
 	let typesPath: string;
-	if (path.isAbsolute(typesRoot)) {
+	// a document that is not on disk has no path to the types: its name is `^/untitled/ts-nul-authority/Untitled-1`
+	if (path.isAbsolute(typesRoot) && path.isAbsolute(fileName)) {
 		let relativePath = path.relative(path.dirname(fileName), typesRoot);
 		if (
 			relativePath !== typesRoot

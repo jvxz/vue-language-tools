@@ -1,8 +1,11 @@
 declare global {
+	// The binding fields that the template does not write. A directive without a value is not checked against its
+	// value type (libraries document the valueless form while typing the value without `undefined`); a written value
+	// replaces this field and is checked.
 	const __VLS_directiveBindingRestFields: {
 		instance: null;
 		oldValue: null;
-		value: undefined;
+		value: any;
 		modifiers: any;
 		dir: any;
 	};
@@ -172,6 +175,12 @@ declare global {
 		TypeEmits = Comp extends { __typeEmits?: infer T } ? unknown extends T ? {} : __VLS_ShortEmitsToObject<T> : {},
 		NormalizedEmits = __VLS_NormalizeEmits<Emits> extends infer E ? string extends keyof E ? {} : E : never,
 	> = __VLS_SpreadMerge<NormalizedEmits, TypeEmits>;
+	// the entries that the `K` option of the component `T` registers by name, without the index signature by which
+	// Vue's option types allow any name
+	type __VLS_OptionAssets<T, K extends string> = T extends { [P in K]?: infer A } ? {
+			[N in keyof NonNullable<A> as {} extends Record<N, unknown> ? never : N]: NonNullable<A>[N];
+		}
+		: {};
 	// the entries of `T` by the names of `Searched`, each the entry of the first key in its list that `T` has
 	type __VLS_ResolveAssets<T, Searched extends Record<string, string[]>> = {
 		[N in keyof Searched as [__VLS_FirstKey<T, Searched[N]>] extends [never] ? never : N]: T[
@@ -197,6 +206,9 @@ declare global {
 		: [T[keyof T], keyof T extends string ? keyof T : `${keyof T & (string | number)}`, number][];
 	function __VLS_vSlot<S, D extends S>(slot: S, decl?: D): D extends (...args: infer P) => any ? P : any[];
 	function __VLS_nonNull<T>(value: T): NonNullable<T>;
+	// What `v-model.number` writes back: Vue passes the value through `looseToNumber` from `@vue/shared`, declared
+	// there as `(val: any) => any` (the parsed number, or the value itself when it does not parse).
+	function __VLS_looseToNumber(val: any): any;
 	function __VLS_asFunctionalDirective<T, ObjectDirective>(
 		dir: T,
 		od: ObjectDirective,

@@ -842,6 +842,38 @@ test.fails('Setup binding access positions: v-bind shorthand', async () => {
 	]);
 });
 
+for (
+	const [name, interpolation, expected] of [
+		['after an operator', '{{ foo +|foo }}', [
+			'tsconfigProject/fixture.vue:2:8-2:11 -> NEW',
+			'tsconfigProject/fixture.vue:6:11-6:14 -> NEW',
+			'tsconfigProject/fixture.vue:6:6-6:9 -> NEW',
+		]],
+		['at the start of the expression', '{{ |foo }}', [
+			'tsconfigProject/fixture.vue:2:8-2:11 -> NEW',
+			'tsconfigProject/fixture.vue:6:6-6:9 -> NEW',
+		]],
+	] as const
+) {
+	test(`#6186 (${name})`, async () => {
+		expect(
+			await requestRenameToTsServer(
+				'tsconfigProject/fixture.vue',
+				'vue',
+				`
+		<script setup lang="ts">
+		const foo = 1;
+		</script>
+
+		<template>
+			${interpolation}
+		</template>
+		`,
+			),
+		).toEqual(expected);
+	});
+}
+
 afterEach(async () => {
 	const server = await getLanguageServer();
 	for (const document of openedDocuments) {

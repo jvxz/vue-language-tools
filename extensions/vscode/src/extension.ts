@@ -9,6 +9,7 @@ import {
 	onDeactivate,
 	useActiveTextEditor,
 	useCommand,
+	useDisposable,
 	useVisibleTextEditors,
 	watch,
 } from 'reactive-vscode';
@@ -24,7 +25,7 @@ import * as welcome from './welcome';
 let serverPath = resolveServerPath();
 
 /** Resolves with the first TypeScript SDK; `latestTypeScriptSdk` follows later TypeScript language server restarts. */
-let typescriptSdk: Promise<TypeScriptSDK> = Promise.reject(new Error('TypeScript (Native Preview) is not installed.'));
+let typescriptSdk: Promise<TypeScriptSDK> = Promise.reject(new Error('The TypeScript 7 extension is not installed.'));
 let latestTypeScriptSdk: TypeScriptSDK | undefined;
 typescriptSdk.catch(() => {});
 
@@ -33,7 +34,7 @@ async function getTypeScriptApiConnection() {
 	const sdk = latestTypeScriptSdk ?? await typescriptSdk;
 	if (!sdk.packageJsonPath) {
 		throw new Error(
-			'The selected TypeScript 7 installation has no API package. Select a `typescript` package installation in TypeScript (Native Preview).',
+			'The selected TypeScript 7 installation has no API package. Select a `typescript` package installation in the TypeScript 7 extension.',
 		);
 	}
 	return { pipe: await sdk.initializeAPIConnection(), packageJsonPath: sdk.packageJsonPath };
@@ -105,10 +106,15 @@ export = defineExtension(() => {
 
 		nextTick(() => stop());
 
-		watch(() => [
-			config.server.path,
-			config.server.includeLanguages,
-		], async () => {
+		// Asked of the change itself: `config` is re-read on any `vue.*` change, and the getter of a `watch` here would
+		// return a new array each time, so comparing what it returns cannot tell whether these two settings changed.
+		useDisposable(vscode.workspace.onDidChangeConfiguration(async event => {
+			if (
+				!event.affectsConfiguration('vue.server.path')
+				&& !event.affectsConfiguration('vue.server.includeLanguages')
+			) {
+				return;
+			}
 			const reload = await vscode.window.showInformationMessage(
 				'Please restart extension host to apply the new server settings.',
 				'Restart Extension Host',
@@ -116,7 +122,7 @@ export = defineExtension(() => {
 			if (reload) {
 				vscode.commands.executeCommand('workbench.action.restartExtensionHost');
 			}
-		});
+		}));
 
 		if (config.server.path) {
 			if (!serverPath) {
@@ -253,7 +259,7 @@ function registerTypeScriptContentMapper(context: vscode.ExtensionContext) {
 	typescriptSdk = activated.then(api => {
 		const onLanguageServerInitialized = api?.onLanguageServerInitialized?.bind(api);
 		if (!onLanguageServerInitialized) {
-			throw new Error('TypeScript (Native Preview) is too old to provide its API to other extensions.');
+			throw new Error('The TypeScript 7 extension is too old to provide its API to other extensions.');
 		}
 		return new Promise(resolve => {
 			// Fires after every TypeScript language server (re)start

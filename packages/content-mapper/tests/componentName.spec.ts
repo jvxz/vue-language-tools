@@ -28,8 +28,8 @@ it('refers a tag to the setup binding of its name, whatever it is imported from'
 		'sfc',
 		`<script setup lang="ts">\nimport Foo from './Foo.tsx';\nimport { Bar } from './bar';\n</script>\n\n<template><Foo /><bar /></template>\n`,
 	);
-	expect(generated).toContain(`= ${names.unwrap}(Foo, `);
-	expect(generated).toContain(`= ${names.unwrap}(Bar, `);
+	expect(generated).toContain(`=  ${names.unwrap}(Foo, `);
+	expect(generated).toContain(`=  ${names.unwrap}(Bar, `);
 	expect(generated).not.toContain(`${names.WithComponent}<'Foo'`);
 	expect(generated).not.toContain(`${names.WithComponent}<'bar'`);
 });

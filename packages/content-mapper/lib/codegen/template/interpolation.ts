@@ -36,14 +36,6 @@ export function* generateInterpolation(
 	};
 
 	const references = ctx.getExpression(block, start, code).references;
-	/**
-	 * The offsets of the runs of code between the references, but the first.
-	 * The first char of each maps without features: adjacent mappings share the boundary offset (closed interval), so
-	 * both the end of the token before and the start of the run claim it, and rename / navigation would fire on the
-	 * neighbouring token.
-	 */
-	const runStarts: number[] = [];
-
 	const expression = { content: code };
 	const rewrite = createSourceRewrite<Source, { data: TsCodeData }>(expression);
 	for (const [omitStart, omitEnd] of omit) {
@@ -60,7 +52,6 @@ export function* generateInterpolation(
 		if (local && !member) {
 			continue;
 		}
-		addRun(prevEnd, offset);
 		prevEnd = offset + name.length;
 		if (omitted) {
 			if (name) {
@@ -88,8 +79,6 @@ export function* generateInterpolation(
 		));
 		replaceReference(offset, prevEnd, codes);
 	}
-	addRun(prevEnd, code.length);
-
 	const pieces: TsPiece[] = [];
 	const sink = (piece: Piece<RewriteOrigin<Source, { data: TsCodeData }>>) => {
 		pieces.push(
@@ -99,24 +88,15 @@ export function* generateInterpolation(
 		);
 	};
 	// the kept code renders by views, which give the features of its ranges
-	const runStartFeatures: VueCodeMarker = { features: 0 };
 	const noRenameFeatures: VueCodeMarker = { ...features, features: features.features & ~SpanMapFeature.Rename };
 	let viewEnd = 0;
-	let runIndex = 0;
-	const renderView = (end: number, data: VueCodeMarker) => {
+	const renderUntil = (end: number, data: VueCodeMarker) => {
+		end = Math.min(end, code.length);
 		// an empty expression renders its inserts too
 		if (viewEnd < end || !code.length) {
 			rewrite.render(viewEnd, end, sink, { data });
 			viewEnd = end;
 		}
-	};
-	const renderUntil = (end: number, data: VueCodeMarker) => {
-		end = Math.min(end, code.length);
-		for (; runIndex < runStarts.length && runStarts[runIndex]! < end; runIndex++) {
-			renderView(runStarts[runIndex]!, data);
-			renderView(runStarts[runIndex]! + 1, runStartFeatures);
-		}
-		renderView(end, data);
 	};
 	for (const [rangeStart, rangeEnd] of noRename) {
 		renderUntil(rangeStart, features);
@@ -141,12 +121,6 @@ export function* generateInterpolation(
 			rewrite.writer(0).insertBefore(Math.min(from, code.length), codes);
 		}
 	}
-
-	function addRun(from: number, to: number) {
-		if (from > 0 && from < to) {
-			runStarts.push(from);
-		}
-	}
 }
 
 interface IdentifierOptions {
@@ -157,6 +131,12 @@ interface IdentifierOptions {
 	vueCompilerOptions: VueCompilerOptions;
 	scriptLang: string;
 }
+
+/**
+ * The code between an access and the code around it, on each side where the access does not end with the name: the
+ * code around a reference maps up to the name, and the host asks at its end too, which is not next to the access then.
+ */
+const accessEdge = ` `;
 
 // Access strategy, in precedence order:
 // - setup consts → direct reference
@@ -191,6 +171,7 @@ export function* generateIdentifier<Code extends TsCode>(
 		);
 		yield `value`;
 		yield boundary.end();
+		yield accessEdge;
 	}
 	else if (options.setupBindings.has(name)) {
 		if (inTypeQuery || options.dotValueBindings.has(name)) {
@@ -202,13 +183,16 @@ export function* generateIdentifier<Code extends TsCode>(
 					? [`void ({} as unknown as [typeof `, ...codes, `]);\n`]
 					: [`void /** @type {[typeof `, ...codes, `]} */ (/** @type {unknown} */ ({}));\n`],
 			);
+			yield accessEdge;
 			const boundary = yield* Boundary.start(source, start, end, { features: 0 });
 			yield `${name}.value`;
 			yield boundary.end();
+			yield accessEdge;
 		}
 		else {
 			// `new __VLS_unwrap(Foo)()` parses as `new (__VLS_unwrap(Foo)())`,
 			// whose target lacks a construct signature; keep the operand parenthesized.
+			yield accessEdge;
 			if (isNewOperand) {
 				yield `(`;
 			}
@@ -227,10 +211,12 @@ export function* generateIdentifier<Code extends TsCode>(
 			if (isNewOperand) {
 				yield `)`;
 			}
+			yield accessEdge;
 		}
 	}
 	else {
 		// #1205, #1264
+		yield accessEdge;
 		const boundary = yield* Boundary.start(
 			source,
 			start,

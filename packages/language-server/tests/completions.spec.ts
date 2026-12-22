@@ -1,4 +1,5 @@
 import type { CompletionItem, CompletionItemKind, TextDocument } from '@volar/language-server';
+import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -558,29 +559,12 @@ test.each([
 	).toEqual([]);
 });
 
-// Completion in the template answers from the members of the template scope, which lists the bindings the template
-// refers to, at the two ends of the stand-in for an identifier: inside an identifier there is no position to answer
-// from, and a binding the template does not refer to (`counter`, `item`) is not a member. Listing every binding would
-// mark it used and offer the globals, against the two tests above on the template scope and on unused variables.
-test.fails.each(['cou|nt', 'count|'])('setup binding completion at %s', async expression => {
-	const completions = await requestCompletionListToTsServer(
-		'tsconfigProject/fixture.vue',
-		'vue',
-		`<script setup lang="ts">
-import { ref } from 'vue';
-const count = ref(1);
-const counter = ref(2);
-</script>
-<template>{{ ${expression} }}</template>`,
-	);
-	const names = completions.map(item => item.label);
-	expect(names).toContain('count');
-	expect(names).toContain('counter');
-	expect(names).not.toContain('value');
-});
+// Inside an identifier there is no position of the generated code to answer from.
+test.fails('setup binding completion at cou|nt', () => testSetupBindingCompletion('cou|nt'));
 
-test('setup binding completion at |count', async () => {
-	const expression = '|count';
+test.each(['count|', '|count'])('setup binding completion at %s', testSetupBindingCompletion);
+
+async function testSetupBindingCompletion(expression: string) {
 	const completions = await requestCompletionListToTsServer(
 		'tsconfigProject/fixture.vue',
 		'vue',
@@ -595,7 +579,7 @@ const counter = ref(2);
 	expect(names).toContain('count');
 	expect(names).toContain('counter');
 	expect(names).not.toContain('value');
-});
+}
 
 test.fails.each([
 	'<span v-for="item in [1]">{{ cou|nt }}</span>',
@@ -1332,7 +1316,103 @@ test('#6110', async () => {
 	);
 });
 
+test('#6259', async () => {
+	const item = await requestCompletionItemToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`
+		<script setup lang="ts">
+		const obj = { 'foo-bar': 1 };
+		</script>
+
+		<template>{{ obj.| }}</template>
+	`,
+		'foo-bar',
+	);
+	assert.deepStrictEqual(item.textEdit, {
+		newText: "['foo-bar']",
+		range: { start: { line: 5, character: 18 }, end: { line: 5, character: 19 } },
+	});
+});
+
+test('#6259 (partially typed member)', async () => {
+	const item = await requestCompletionItemToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`
+		<script setup lang="ts">
+		const obj = { 'foo-bar': 1 };
+		</script>
+
+		<template>{{ obj.fo| }}</template>
+	`,
+		'foo-bar',
+	);
+	assert.deepStrictEqual(item.textEdit, {
+		newText: "['foo-bar']",
+		range: { start: { line: 5, character: 18 }, end: { line: 5, character: 21 } },
+	});
+});
+
+test('#6259 (ref binding)', async () => {
+	const item = await requestCompletionItemToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`
+		<script setup lang="ts">
+		import { ref } from 'vue';
+		const error = ref<Error>();
+		</script>
+
+		<template>{{ error.| ?? 'Unknown Error' }}</template>
+	`,
+		'message',
+	);
+	assert.deepStrictEqual(item.textEdit, {
+		newText: '?.message',
+		range: { start: { line: 6, character: 20 }, end: { line: 6, character: 21 } },
+	});
+});
+
+// The `.` is the last character of the expression: no chunk after it starts at the cursor.
+test('#6370', async () => {
+	const completions = await requestCompletionListToTsServer(
+		'tsconfigProject/fixture.vue',
+		'vue',
+		`
+		<script setup lang="ts">
+		const user = { name: 'user1', age: 24 };
+		</script>
+
+		<template><div v-if="user.|"></div></template>
+	`,
+	);
+	// the items are in the order of the host, which is not the one an editor lists them in
+	assert.deepStrictEqual(completions.map(item => item.label).sort(), ['age', 'name']);
+});
+
 const openedDocuments: TextDocument[] = [];
+
+test('Members of a binding after the `.` that ends a `v-model`', async () => {
+	for (const settings of ['reactive({ theme: 1, volume: 2 })', 'ref({ theme: 1, volume: 2 })']) {
+		for (const tag of ['Comp', 'input']) {
+			const completions = await requestCompletionListToTsServer(
+				'tsconfigProject/fixture.vue',
+				'vue',
+				`
+		<script setup lang="ts">
+		import { reactive, ref } from 'vue';
+		const settings = ${settings};
+		const Comp = (_: { modelValue: number; variant: string }) => {};
+		</script>
+
+		<template><${tag} v-model="settings.|" variant="top" /></template>
+	`,
+			);
+			assert.deepStrictEqual(completions.map(item => item.label).sort(), ['theme', 'volume'], `${tag}: ${settings}`);
+		}
+	}
+});
 
 afterEach(async () => {
 	const server = await getLanguageServer();

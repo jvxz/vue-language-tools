@@ -13,6 +13,6 @@ let a: number | undefined = 1;
 `;
 	const { text } = generate('/Comp.vue', source);
 	expect(text).toContain(`const { a } = __VLS_dotValueBindings();\n`);
-	expect(text).toContain(`x: ((p =__VLS_ctx. ) => a.value),\n`);
-	expect(text).toContain(`y: ((p = a.value) =>__VLS_ctx. ),\n`);
+	expect(text).toContain(`x: ((p = __VLS_ctx. ) =>  a.value ),\n`);
+	expect(text).toContain(`y: ((p =  a.value ) => __VLS_ctx. ),\n`);
 });

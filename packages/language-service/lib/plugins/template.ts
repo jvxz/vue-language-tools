@@ -88,6 +88,7 @@ export function create(
 		capabilities: {
 			...baseService.capabilities,
 			completionProvider: {
+				resolveProvider: true,
 				triggerCharacters: [
 					...baseService.capabilities.completionProvider?.triggerCharacters ?? [],
 					'@', // vue event shorthand
@@ -101,19 +102,34 @@ export function create(
 			if (baseServiceInstance.provide['html/languageService']) {
 				const htmlService: html.LanguageService = baseServiceInstance.provide['html/languageService']();
 				const parseHTMLDocument = htmlService.parseHTMLDocument.bind(htmlService);
+				// `htmlService` has the data of the last request when it parses, or none
+				const templateParser = html.getLanguageService({ useDefaultDataProvider: false });
 
 				htmlService.parseHTMLDocument = document => {
 					const info = resolveEmbeddedCode(context, document.uri);
 					if (info?.code.id === embeddedCodeIds.template) {
 						const templateAst = info.root.ir.template?.ast;
 						if (templateAst) {
+							// The parser ignores the case of tags: `<Input>` is a component, not the void element `<input>`.
+							const components = new Set<string>();
+							for (const { tag } of forEachElementNode(templateAst)) {
+								if (tag !== tag.toLowerCase()) {
+									components.add(tag.toLowerCase());
+								}
+							}
+							templateParser.setDataProviders(false, [
+								html.newHTMLDataProvider('vue-void-elements', {
+									version: 1.1,
+									tags: defaultDataProvider.provideTags().filter(tag => tag.void && !components.has(tag.name)),
+								}),
+							]);
 							let text = document.getText();
 							for (const node of forEachInterpolationNode(templateAst)) {
 								text = text.substring(0, node.loc.start.offset)
 									+ ' '.repeat(node.loc.end.offset - node.loc.start.offset)
 									+ text.substring(node.loc.end.offset);
 							}
-							return parseHTMLDocument({
+							return templateParser.parseHTMLDocument({
 								...document,
 								getText: () => text,
 							});
@@ -498,7 +514,7 @@ export function create(
 				mode: 'completion' | 'hover',
 				fn: () => T,
 			) {
-				const { install, sync } = await provideHtmlData(sourceDocumentUri, root, position, hint, mode);
+				const { install, sync, uninstall } = await provideHtmlData(sourceDocumentUri, root, position, hint, mode);
 
 				const previousLock = htmlDataLock;
 				let unlock!: () => void;
@@ -520,9 +536,7 @@ export function create(
 					};
 				}
 				finally {
-					updateHtmlData([
-						defaultDataProvider,
-					]);
+					uninstall();
 					unlock();
 				}
 			}
@@ -543,6 +557,7 @@ export function create(
 
 				const tasks: Promise<void>[] = [];
 				let version = 0;
+				let uninstalled = false;
 				let components: string[] | undefined;
 
 				const provideTags = createProvider({
@@ -766,6 +781,14 @@ export function create(
 							},
 						};
 					},
+					uninstall() {
+						// The services parse the next document before they read the new data: that parse must not ask TypeScript for
+						// names that nobody waits for.
+						uninstalled = true;
+						updateHtmlData([
+							defaultDataProvider,
+						]);
+					},
 				};
 
 				function createProvider<T extends any[], D, R>(options: {
@@ -776,6 +799,9 @@ export function create(
 					let data: D;
 
 					return (...args: T) => {
+						if (uninstalled) {
+							return [];
+						}
 						if (status === 'idle') {
 							status = 'pending';
 							tasks.push((async () => {

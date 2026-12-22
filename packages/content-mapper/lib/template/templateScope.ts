@@ -115,8 +115,6 @@ export interface TemplateScopeOptions {
 	/** The setup bindings that a template directive refers to by its name, like `vFoo` for `v-foo`. */
 	localDirectives: Set<string>;
 	hasDefineSlots: boolean;
-	propsAssignName: string | undefined;
-	slotsAssignName: string | undefined;
 }
 
 export const directiveCommentRE = /^<!--\s*@vue-(?<name>[-\w]+)\b(?<content>[\s\S]*)-->$/;
@@ -177,12 +175,6 @@ export function collectTemplateScope(ts: TypeScript, ir: IR, options: TemplateSc
 	if (ir.template) {
 		const template = ir.template;
 		const scope = openScope(new BlockScope());
-		if (options.slotsAssignName) {
-			scope.declare(options.slotsAssignName);
-		}
-		if (options.propsAssignName) {
-			scope.declare(options.propsAssignName);
-		}
 		if (vueCompilerOptions.inferTemplateDollarSlots) {
 			dollarVars.add('$slots');
 		}
@@ -744,7 +736,7 @@ export function collectTemplateScope(ts: TypeScript, ir: IR, options: TemplateSc
 				else {
 					propName = getModelPropName(node, vueCompilerOptions);
 				}
-				if (propName === undefined || vueCompilerOptions.isDataAttribute(propName)) {
+				if (propName === undefined || (!isComponent && vueCompilerOptions.isDataAttribute(propName))) {
 					if (prop.exp && prop.exp.constType !== CompilerDOM.ConstantTypes.CAN_STRINGIFY) {
 						failedExpressions.push([prop.exp, `(`, `)`]);
 					}
@@ -764,7 +756,7 @@ export function collectTemplateScope(ts: TypeScript, ir: IR, options: TemplateSc
 				}
 			}
 			else if (prop.type === CompilerDOM.NodeTypes.ATTRIBUTE) {
-				if (vueCompilerOptions.isDataAttribute(prop.name)) {
+				if (!isComponent && vueCompilerOptions.isDataAttribute(prop.name)) {
 					continue;
 				}
 				const prefix = template.content.slice(prop.loc.start.offset, prop.loc.start.offset + 1);

@@ -569,6 +569,9 @@
 			"path": "./#6308/tsconfig.json"
 		},
 		{
+			"path": "./#6310/tsconfig.json"
+		},
+		{
 			"path": "./#6315/tsconfig.json"
 		},
 		{
@@ -756,6 +759,9 @@
 		},
 		{
 			"path": "./rootEl/tsconfig.json"
+		},
+		{
+			"path": "./script-and-define-options-name/tsconfig.json"
 		},
 		{
 			"path": "./script-setup-scope/tsconfig.json"
